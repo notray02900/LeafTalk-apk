@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">LeafTalk</string>
+    <string name="app_tagline">Connect. Communicate. Grow.</string>
+    <string name="channel_incoming_calls_name">Incoming Calls</string>
+    <string name="channel_incoming_calls_desc">Alerts for incoming LeafTalk voice and video calls</string>
+    <string name="channel_active_calls_name">Active Calls</string>
+    <string name="channel_active_calls_desc">Ongoing LeafTalk voice or video call status</string>
+    <string name="offline_banner_message">No internet connection. LeafTalk requires Wi-Fi or mobile data to place or receive calls. Cellular voice and emergency calling are not supported.</string>
+    <string name="emergency_disclaimer">LeafTalk is an internet calling app and cannot be used for emergency calls (such as 911 or 112).</string>
+</resources>

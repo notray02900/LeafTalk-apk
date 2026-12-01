@@ -1,0 +1,6 @@
+{
+  "name": "LeafTalk",
+  "description": "SIM-free internet voice and video calling app powered by WebRTC and Firebase.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

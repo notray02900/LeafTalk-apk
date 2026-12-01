@@ -1,0 +1,213 @@
+{
+  "entities": {
+    "UserPrivateProfile": {
+      "title": "UserPrivateProfile",
+      "description": "Private user account profile and calling preferences owned exclusively by the authenticated user.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "leafId": { "type": "string" },
+        "username": { "type": "string" },
+        "displayName": { "type": "string" },
+        "avatarUrl": { "type": "string" },
+        "bio": { "type": "string" },
+        "fcmToken": { "type": "string" },
+        "allowCallsFromAnyone": { "type": "boolean" },
+        "notificationsEnabled": { "type": "boolean" },
+        "themeMode": { "type": "string", "enum": ["SYSTEM", "LIGHT", "DARK"] },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()" }
+      },
+      "required": ["uid", "leafId", "username", "displayName", "allowCallsFromAnyone", "notificationsEnabled", "themeMode", "createdAt", "updatedAt"]
+    },
+    "UserPublicProfile": {
+      "title": "UserPublicProfile",
+      "description": "Public discovery card with non-PII fields resolvable via LeafTalk ID or username.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "leafId": { "type": "string" },
+        "username": { "type": "string" },
+        "usernameLower": { "type": "string" },
+        "displayName": { "type": "string" },
+        "avatarUrl": { "type": "string" },
+        "bio": { "type": "string" },
+        "onlineStatus": { "type": "string", "enum": ["ONLINE", "IN_CALL", "OFFLINE"] },
+        "lastSeenAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "leafId", "username", "usernameLower", "displayName", "onlineStatus", "lastSeenAt", "createdAt", "updatedAt"]
+    },
+    "LeafIdIndex": {
+      "title": "LeafIdIndex",
+      "description": "Atomic uniqueness reservation mapping a LEAF-XXXXXX ID to a user UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "leafId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "leafId", "createdAt"]
+    },
+    "UsernameIndex": {
+      "title": "UsernameIndex",
+      "description": "Atomic uniqueness reservation mapping a lowercase username to a user UID and LeafTalk ID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "usernameLower": { "type": "string" },
+        "leafId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "usernameLower", "leafId", "createdAt"]
+    },
+    "SavedContact": {
+      "title": "SavedContact",
+      "description": "User-saved LeafTalk quick-call contact.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "leafId": { "type": "string" },
+        "username": { "type": "string" },
+        "displayName": { "type": "string" },
+        "avatarUrl": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "leafId", "username", "displayName", "createdAt"]
+    },
+    "CallSession": {
+      "title": "CallSession",
+      "description": "WebRTC one-to-one voice or video call signaling session.",
+      "type": "object",
+      "properties": {
+        "callerId": { "type": "string" },
+        "receiverId": { "type": "string" },
+        "participantIds": { "type": "array" },
+        "callerName": { "type": "string" },
+        "callerLeafId": { "type": "string" },
+        "callerAvatarUrl": { "type": "string" },
+        "receiverName": { "type": "string" },
+        "receiverLeafId": { "type": "string" },
+        "receiverAvatarUrl": { "type": "string" },
+        "callType": { "type": "string", "enum": ["VOICE", "VIDEO"] },
+        "status": { "type": "string", "enum": ["RINGING", "CONNECTING", "CONNECTED", "RECONNECTING", "ENDED", "DECLINED", "MISSED", "CANCELLED", "FAILED"] },
+        "sdpOffer": { "type": "string" },
+        "sdpAnswer": { "type": "string" },
+        "durationSeconds": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "acceptedAt": { "type": "string", "format": "date-time" },
+        "endedAt": { "type": "string", "format": "date-time" },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["callerId", "receiverId", "participantIds", "callerName", "callerLeafId", "receiverName", "receiverLeafId", "callType", "status", "durationSeconds", "createdAt", "expiresAt", "updatedAt"]
+    },
+    "IceCandidateRecord": {
+      "title": "IceCandidateRecord",
+      "description": "WebRTC ICE candidate exchanged within a call session.",
+      "type": "object",
+      "properties": {
+        "participantIds": { "type": "array" },
+        "senderId": { "type": "string" },
+        "sdpMid": { "type": "string" },
+        "sdpMLineIndex": { "type": "integer" },
+        "candidate": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["participantIds", "senderId", "sdpMid", "sdpMLineIndex", "candidate", "createdAt"]
+    },
+    "CallHistoryRecord": {
+      "title": "CallHistoryRecord",
+      "description": "Per-user call history entry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "callId": { "type": "string" },
+        "otherUserId": { "type": "string" },
+        "otherDisplayName": { "type": "string" },
+        "otherLeafId": { "type": "string" },
+        "otherAvatarUrl": { "type": "string" },
+        "direction": { "type": "string", "enum": ["INCOMING", "OUTGOING"] },
+        "callType": { "type": "string", "enum": ["VOICE", "VIDEO"] },
+        "outcome": { "type": "string", "enum": ["COMPLETED", "MISSED", "DECLINED", "FAILED", "CANCELLED"] },
+        "duration": { "type": "integer" },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "callId", "otherUserId", "otherDisplayName", "otherLeafId", "direction", "callType", "outcome", "duration", "timestamp", "updatedAt"]
+    },
+    "BlockedUser": {
+      "title": "BlockedUser",
+      "description": "Block relationship preventing unwanted incoming calls.",
+      "type": "object",
+      "properties": {
+        "blockerId": { "type": "string" },
+        "blockedId": { "type": "string" },
+        "blockedDisplayName": { "type": "string" },
+        "blockedLeafId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["blockerId", "blockedId", "blockedDisplayName", "blockedLeafId", "createdAt"]
+    },
+    "UserReport": {
+      "title": "UserReport",
+      "description": "Safety report submitted by an authenticated user.",
+      "type": "object",
+      "properties": {
+        "reporterId": { "type": "string" },
+        "reportedUserId": { "type": "string" },
+        "reason": { "type": "string" },
+        "details": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporterId", "reportedUserId", "reason", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "UserPrivateProfile",
+      "description": "Private user account profile and preferences."
+    },
+    "/publicProfiles/{userId}": {
+      "schema": "UserPublicProfile",
+      "description": "Public non-PII discovery card."
+    },
+    "/leafIds/{leafId}": {
+      "schema": "LeafIdIndex",
+      "description": "Atomic LEAF-XXXXXX ID reservation."
+    },
+    "/usernames/{usernameLower}": {
+      "schema": "UsernameIndex",
+      "description": "Atomic username reservation."
+    },
+    "/users/{userId}/contacts/{contactUid}": {
+      "schema": "SavedContact",
+      "description": "User saved contacts for quick calling."
+    },
+    "/calls/{callId}": {
+      "schema": "CallSession",
+      "description": "Active and recent WebRTC signaling sessions."
+    },
+    "/calls/{callId}/callerCandidates/{candidateId}": {
+      "schema": "IceCandidateRecord",
+      "description": "Caller ICE candidates for a WebRTC call."
+    },
+    "/calls/{callId}/receiverCandidates/{candidateId}": {
+      "schema": "IceCandidateRecord",
+      "description": "Receiver ICE candidates for a WebRTC call."
+    },
+    "/callHistory/{recordId}": {
+      "schema": "CallHistoryRecord",
+      "description": "Per-user call history logs."
+    },
+    "/blockedUsers/{blockId}": {
+      "schema": "BlockedUser",
+      "description": "Blocked user records."
+    },
+    "/reports/{reportId}": {
+      "schema": "UserReport",
+      "description": "Abuse and safety reports."
+    }
+  }
+}

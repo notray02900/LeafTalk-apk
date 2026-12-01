@@ -1,0 +1,353 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    function isSignedIn() { return request.auth != null; }
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function isValidLeafId(id) {
+      return id is string && id.matches('^LEAF-[0-9]{6}$');
+    }
+    function isValidUsernameKey(key) {
+      return key is string && key.size() >= 3 && key.size() <= 24 && key.matches('^[a-z0-9_]+$');
+    }
+    function isBlockedBy(blockerUid, targetUid) {
+      return exists(/databases/$(database)/documents/blockedUsers/$(blockerUid + '_' + targetUid));
+    }
+
+    // --- Validation Helpers ---
+    function isValidUserPrivateProfile(data, userId) {
+      return data.uid is string && data.uid == userId && data.uid == request.auth.uid &&
+             isValidLeafId(data.leafId) &&
+             data.username is string && data.username.size() >= 3 && data.username.size() <= 24 &&
+             data.username.matches('^[a-zA-Z0-9_]+$') &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 50 &&
+             (!('avatarUrl' in data) || (data.avatarUrl is string && data.avatarUrl.size() <= 500)) &&
+             (!('bio' in data) || (data.bio is string && data.bio.size() <= 200)) &&
+             (!('fcmToken' in data) || (data.fcmToken is string && data.fcmToken.size() <= 512)) &&
+             data.allowCallsFromAnyone is bool &&
+             data.notificationsEnabled is bool &&
+             data.themeMode in ['SYSTEM', 'LIGHT', 'DARK'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidUserPublicProfile(data, userId) {
+      return data.uid is string && data.uid == userId && data.uid == request.auth.uid &&
+             isValidLeafId(data.leafId) &&
+             data.username is string && data.username.size() >= 3 && data.username.size() <= 24 &&
+             data.username.matches('^[a-zA-Z0-9_]+$') &&
+             isValidUsernameKey(data.usernameLower) &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 50 &&
+             (!('avatarUrl' in data) || (data.avatarUrl is string && data.avatarUrl.size() <= 500)) &&
+             (!('bio' in data) || (data.bio is string && data.bio.size() <= 200)) &&
+             data.onlineStatus in ['ONLINE', 'IN_CALL', 'OFFLINE'] &&
+             data.lastSeenAt is timestamp && data.lastSeenAt <= request.time &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidLeafIdIndex(data, leafId) {
+      return data.keys().hasAll(['uid', 'leafId', 'createdAt']) &&
+             data.keys().hasOnly(['uid', 'leafId', 'createdAt']) &&
+             data.uid is string && data.uid == request.auth.uid &&
+             data.leafId is string && data.leafId == leafId &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidUsernameIndex(data, usernameLower) {
+      return data.keys().hasAll(['uid', 'usernameLower', 'leafId', 'createdAt']) &&
+             data.keys().hasOnly(['uid', 'usernameLower', 'leafId', 'createdAt']) &&
+             data.uid is string && data.uid == request.auth.uid &&
+             data.usernameLower is string && data.usernameLower == usernameLower &&
+             isValidLeafId(data.leafId) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidContact(data, contactUid) {
+      return data.uid is string && data.uid == contactUid && isValidId(data.uid) &&
+             isValidLeafId(data.leafId) &&
+             data.username is string && data.username.size() >= 3 && data.username.size() <= 24 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 50 &&
+             (!('avatarUrl' in data) || (data.avatarUrl is string && data.avatarUrl.size() <= 500)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidCallData(data) {
+      return isValidId(data.callerId) &&
+             isValidId(data.receiverId) &&
+             data.callerId != data.receiverId &&
+             data.participantIds is list && data.participantIds.size() == 2 &&
+             data.participantIds[0] == data.callerId &&
+             data.participantIds[1] == data.receiverId &&
+             data.callerName is string && data.callerName.size() >= 1 && data.callerName.size() <= 50 &&
+             isValidLeafId(data.callerLeafId) &&
+             (!('callerAvatarUrl' in data) || (data.callerAvatarUrl is string && data.callerAvatarUrl.size() <= 500)) &&
+             data.receiverName is string && data.receiverName.size() >= 1 && data.receiverName.size() <= 50 &&
+             isValidLeafId(data.receiverLeafId) &&
+             (!('receiverAvatarUrl' in data) || (data.receiverAvatarUrl is string && data.receiverAvatarUrl.size() <= 500)) &&
+             data.callType in ['VOICE', 'VIDEO'] &&
+             data.status in ['RINGING', 'CONNECTING', 'CONNECTED', 'RECONNECTING', 'ENDED', 'DECLINED', 'MISSED', 'CANCELLED', 'FAILED'] &&
+             (!('sdpOffer' in data) || (data.sdpOffer is string && data.sdpOffer.size() <= 32768)) &&
+             (!('sdpAnswer' in data) || (data.sdpAnswer is string && data.sdpAnswer.size() <= 32768)) &&
+             data.durationSeconds is int && data.durationSeconds >= 0 && data.durationSeconds <= 86400 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             (!('acceptedAt' in data) || (data.acceptedAt is timestamp && data.acceptedAt <= request.time)) &&
+             (!('endedAt' in data) || (data.endedAt is timestamp && data.endedAt <= request.time)) &&
+             data.expiresAt is timestamp &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidIceCandidate(data) {
+      return data.keys().hasAll(['participantIds', 'senderId', 'sdpMid', 'sdpMLineIndex', 'candidate', 'createdAt']) &&
+             data.keys().hasOnly(['participantIds', 'senderId', 'sdpMid', 'sdpMLineIndex', 'candidate', 'createdAt']) &&
+             data.participantIds is list && data.participantIds.size() == 2 &&
+             data.senderId is string && data.senderId == request.auth.uid &&
+             data.senderId in data.participantIds &&
+             data.sdpMid is string && data.sdpMid.size() <= 64 &&
+             data.sdpMLineIndex is int && data.sdpMLineIndex >= 0 && data.sdpMLineIndex <= 32 &&
+             data.candidate is string && data.candidate.size() >= 1 && data.candidate.size() <= 2048 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidCallHistory(data) {
+      return data.keys().hasAll(['userId', 'callId', 'otherUserId', 'otherDisplayName', 'otherLeafId', 'direction', 'callType', 'outcome', 'duration', 'timestamp', 'updatedAt']) &&
+             data.keys().hasOnly(['userId', 'callId', 'otherUserId', 'otherDisplayName', 'otherLeafId', 'otherAvatarUrl', 'direction', 'callType', 'outcome', 'duration', 'timestamp', 'updatedAt']) &&
+             data.userId is string && data.userId == request.auth.uid &&
+             isValidId(data.callId) &&
+             isValidId(data.otherUserId) &&
+             data.otherDisplayName is string && data.otherDisplayName.size() >= 1 && data.otherDisplayName.size() <= 50 &&
+             isValidLeafId(data.otherLeafId) &&
+             (!('otherAvatarUrl' in data) || (data.otherAvatarUrl is string && data.otherAvatarUrl.size() <= 500)) &&
+             data.direction in ['INCOMING', 'OUTGOING'] &&
+             data.callType in ['VOICE', 'VIDEO'] &&
+             data.outcome in ['COMPLETED', 'MISSED', 'DECLINED', 'FAILED', 'CANCELLED'] &&
+             data.duration is int && data.duration >= 0 && data.duration <= 86400 &&
+             data.timestamp is timestamp && data.timestamp <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidBlockedUser(data) {
+      return data.keys().hasAll(['blockerId', 'blockedId', 'blockedDisplayName', 'blockedLeafId', 'createdAt']) &&
+             data.keys().hasOnly(['blockerId', 'blockedId', 'blockedDisplayName', 'blockedLeafId', 'createdAt']) &&
+             data.blockerId is string && data.blockerId == request.auth.uid &&
+             isValidId(data.blockedId) && data.blockedId != request.auth.uid &&
+             data.blockedDisplayName is string && data.blockedDisplayName.size() >= 1 && data.blockedDisplayName.size() <= 50 &&
+             isValidLeafId(data.blockedLeafId) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidReport(data) {
+      return data.keys().hasAll(['reporterId', 'reportedUserId', 'reason', 'createdAt']) &&
+             data.keys().hasOnly(['reporterId', 'reportedUserId', 'reason', 'details', 'createdAt']) &&
+             data.reporterId is string && data.reporterId == request.auth.uid &&
+             isValidId(data.reportedUserId) && data.reportedUserId != request.auth.uid &&
+             data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 80 &&
+             (!('details' in data) || (data.details is string && data.details.size() <= 500)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    // --- Collection Rules ---
+
+    // 1. Private User Account Profile (Owner-only)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().keys().hasAll(['uid', 'leafId', 'username', 'displayName', 'allowCallsFromAnyone', 'notificationsEnabled', 'themeMode', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['uid', 'leafId', 'username', 'displayName', 'avatarUrl', 'bio', 'fcmToken', 'allowCallsFromAnyone', 'notificationsEnabled', 'themeMode', 'createdAt', 'updatedAt']) &&
+                       isValidUserPrivateProfile(incoming(), userId);
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidUserPrivateProfile(incoming(), userId) &&
+                       incoming().uid == existing().uid &&
+                       incoming().leafId == existing().leafId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['username', 'displayName', 'avatarUrl', 'bio', 'fcmToken', 'allowCallsFromAnyone', 'notificationsEnabled', 'themeMode', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+
+      // Saved quick-call contacts subcollection
+      match /contacts/{contactUid} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(contactUid) && request.auth.uid == userId;
+        allow list: if isSignedIn() && request.auth.uid == userId;
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(contactUid) &&
+                         request.auth.uid == userId &&
+                         incoming().keys().hasAll(['uid', 'leafId', 'username', 'displayName', 'createdAt']) &&
+                         incoming().keys().hasOnly(['uid', 'leafId', 'username', 'displayName', 'avatarUrl', 'createdAt']) &&
+                         isValidContact(incoming(), contactUid);
+        allow update: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(contactUid) &&
+                         request.auth.uid == userId &&
+                         isValidContact(incoming(), contactUid) &&
+                         incoming().uid == existing().uid &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['leafId', 'username', 'displayName', 'avatarUrl']);
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(contactUid) && request.auth.uid == userId;
+      }
+    }
+
+    // 2. Public Discovery Profile (Non-PII, resolvable via UID from leafIds/usernames)
+    match /publicProfiles/{userId} {
+      allow get: if isSignedIn() && isValidId(userId);
+      allow list: if isSignedIn() && resource.data.uid == request.auth.uid;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().keys().hasAll(['uid', 'leafId', 'username', 'usernameLower', 'displayName', 'onlineStatus', 'lastSeenAt', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['uid', 'leafId', 'username', 'usernameLower', 'displayName', 'avatarUrl', 'bio', 'onlineStatus', 'lastSeenAt', 'createdAt', 'updatedAt']) &&
+                       isValidUserPublicProfile(incoming(), userId);
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidUserPublicProfile(incoming(), userId) &&
+                       incoming().uid == existing().uid &&
+                       incoming().leafId == existing().leafId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['username', 'usernameLower', 'displayName', 'avatarUrl', 'bio', 'onlineStatus', 'lastSeenAt', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    // 3. Atomic LeafTalk ID Index (LEAF-XXXXXX -> uid)
+    match /leafIds/{leafId} {
+      allow get: if isSignedIn() && isValidLeafId(leafId);
+      allow list: if false;
+      allow create: if isSignedIn() &&
+                       isValidLeafId(leafId) &&
+                       !exists(/databases/$(database)/documents/leafIds/$(leafId)) &&
+                       isValidLeafIdIndex(incoming(), leafId);
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidLeafId(leafId) && existing().uid == request.auth.uid;
+    }
+
+    // 4. Atomic Username Index (lowercase username -> uid)
+    match /usernames/{usernameLower} {
+      allow get: if isSignedIn() && isValidUsernameKey(usernameLower);
+      allow list: if false;
+      allow create: if isSignedIn() &&
+                       isValidUsernameKey(usernameLower) &&
+                       !exists(/databases/$(database)/documents/usernames/$(usernameLower)) &&
+                       isValidUsernameIndex(incoming(), usernameLower);
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidUsernameKey(usernameLower) && existing().uid == request.auth.uid;
+    }
+
+    // 5. WebRTC Call Signaling Sessions
+    match /calls/{callId} {
+      allow get: if isSignedIn() && isValidId(callId) && request.auth.uid in existing().participantIds;
+      allow list: if isSignedIn() && request.auth.uid in resource.data.participantIds;
+
+      allow create: if isSignedIn() &&
+                       isValidId(callId) &&
+                       incoming().callerId == request.auth.uid &&
+                       incoming().status == 'RINGING' &&
+                       incoming().durationSeconds == 0 &&
+                       incoming().keys().hasAll(['callerId', 'receiverId', 'participantIds', 'callerName', 'callerLeafId', 'receiverName', 'receiverLeafId', 'callType', 'status', 'durationSeconds', 'createdAt', 'expiresAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['callerId', 'receiverId', 'participantIds', 'callerName', 'callerLeafId', 'callerAvatarUrl', 'receiverName', 'receiverLeafId', 'receiverAvatarUrl', 'callType', 'status', 'sdpOffer', 'durationSeconds', 'createdAt', 'expiresAt', 'updatedAt']) &&
+                       isValidCallData(incoming()) &&
+                       !isBlockedBy(incoming().receiverId, request.auth.uid);
+
+      allow update: if isSignedIn() &&
+                       isValidId(callId) &&
+                       request.auth.uid in existing().participantIds &&
+                       !(existing().status in ['ENDED', 'DECLINED', 'MISSED', 'CANCELLED', 'FAILED']) &&
+                       incoming().callerId == existing().callerId &&
+                       incoming().receiverId == existing().receiverId &&
+                       incoming().participantIds == existing().participantIds &&
+                       incoming().callType == existing().callType &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidCallData(incoming()) &&
+                       (
+                         // Action: Caller attaches or refreshes SDP Offer (including ICE restart) or cancels/ends
+                         (request.auth.uid == existing().callerId &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['sdpOffer', 'status', 'durationSeconds', 'endedAt', 'updatedAt'])) ||
+                         // Action: Receiver accepts, sends SDP Answer, declines, or updates connected/reconnecting/ended state
+                         (request.auth.uid == existing().receiverId &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['sdpAnswer', 'status', 'acceptedAt', 'endedAt', 'durationSeconds', 'updatedAt'])) ||
+                         // Action: Either participant updates active call status / duration / termination
+                         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'endedAt', 'durationSeconds', 'updatedAt'])
+                       );
+
+      allow delete: if isSignedIn() && isValidId(callId) && request.auth.uid in existing().participantIds;
+
+      // Caller ICE Candidates
+      match /callerCandidates/{candidateId} {
+        allow get: if isSignedIn() && isValidId(callId) && isValidId(candidateId) && request.auth.uid in existing().participantIds;
+        allow list: if isSignedIn() && isValidId(callId) && request.auth.uid in resource.data.participantIds;
+        allow create: if isSignedIn() &&
+                         isValidId(callId) &&
+                         isValidId(candidateId) &&
+                         isValidIceCandidate(incoming()) &&
+                         exists(/databases/$(database)/documents/calls/$(callId)) &&
+                         request.auth.uid == get(/databases/$(database)/documents/calls/$(callId)).data.callerId &&
+                         incoming().participantIds == get(/databases/$(database)/documents/calls/$(callId)).data.participantIds;
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidId(callId) && isValidId(candidateId) && request.auth.uid in existing().participantIds;
+      }
+
+      // Receiver ICE Candidates
+      match /receiverCandidates/{candidateId} {
+        allow get: if isSignedIn() && isValidId(callId) && isValidId(candidateId) && request.auth.uid in existing().participantIds;
+        allow list: if isSignedIn() && isValidId(callId) && request.auth.uid in resource.data.participantIds;
+        allow create: if isSignedIn() &&
+                         isValidId(callId) &&
+                         isValidId(candidateId) &&
+                         isValidIceCandidate(incoming()) &&
+                         exists(/databases/$(database)/documents/calls/$(callId)) &&
+                         request.auth.uid == get(/databases/$(database)/documents/calls/$(callId)).data.receiverId &&
+                         incoming().participantIds == get(/databases/$(database)/documents/calls/$(callId)).data.participantIds;
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidId(callId) && isValidId(candidateId) && request.auth.uid in existing().participantIds;
+      }
+    }
+
+    // 6. Per-User Call History
+    match /callHistory/{recordId} {
+      allow get: if isSignedIn() && isValidId(recordId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn() && isValidId(recordId) && isValidCallHistory(incoming());
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidId(recordId) && existing().userId == request.auth.uid;
+    }
+
+    // 7. Blocked Users
+    match /blockedUsers/{blockId} {
+      allow get: if isSignedIn() && isValidId(blockId) && existing().blockerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.blockerId == request.auth.uid;
+      allow create: if isSignedIn() &&
+                       isValidId(blockId) &&
+                       isValidBlockedUser(incoming()) &&
+                       blockId == request.auth.uid + '_' + incoming().blockedId;
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidId(blockId) && existing().blockerId == request.auth.uid;
+    }
+
+    // 8. Safety Reports
+    match /reports/{reportId} {
+      allow get: if isSignedIn() && isValidId(reportId) && existing().reporterId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.reporterId == request.auth.uid;
+      allow create: if isSignedIn() && isValidId(reportId) && isValidReport(incoming());
+      allow update, delete: if false;
+    }
+  }
+}
