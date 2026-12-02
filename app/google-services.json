@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "307203227568",
+    "project_id": "gen-lang-client-0779291946",
+    "storage_bucket": "gen-lang-client-0779291946.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:307203227568:android:2be03682eb23e509e4e075",
+        "android_client_info": {
+          "package_name": "com.leaftalk.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "307203227568-7oqarmjhl4o9qt760v6mo3pq2u00iol3.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.leaftalk.app",
+            "certificate_hash": "bfb6e223067c61141e8c2188fc3837b57a2c9edf"
+          }
+        },
+        {
+          "client_id": "307203227568-dhb8ssn4j8vo04004uvl0b0neq8orr9o.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC60Dlkx2Lv0_6oNrVb9Sc7BPOn5RjQbNI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "307203227568-dhb8ssn4j8vo04004uvl0b0neq8orr9o.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
